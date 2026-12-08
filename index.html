@@ -1,1 +1,3669 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Atelier · 郁婷的個人學習管理系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+    };
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.3.1",
+        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.460.0?deps=react@18.3.1",
+        "recharts": "https://esm.sh/recharts@2.13.0?deps=react@18.3.1,react-dom@18.3.1",
+        "firebase/app": "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js",
+        "firebase/auth": "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js",
+        "firebase/firestore": "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+  <style>
+    :root {
+      --background: #fafafa;
+      --foreground: #09090b;
+      --card: #ffffff;
+      --muted-foreground: #71717a;
+      --border: rgba(228, 228, 231, 0.85);
+    }
+    html.dark {
+      --background: #09090b;
+      --foreground: #fafafa;
+      --card: #121215;
+      --muted-foreground: #a1a1aa;
+      --border: rgba(39, 39, 42, 0.9);
+      color-scheme: dark;
+    }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+  <div id="root">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:#71717a;font-size:14px;">
+      正在載入 Study Atelier 學習儀錶板...
+    </div>
+  </div>
 
+  <script type="text/babel" data-type="module">
+    import React, {
+      createContext,
+      useCallback,
+      useContext,
+      useEffect,
+      useMemo,
+      useRef,
+      useState,
+    } from "react";
+    import { createRoot } from "react-dom/client";
+    import {
+      Home,
+      Calendar,
+      Layers,
+      CheckSquare,
+      FileText,
+      Settings,
+      Search,
+      Sun,
+      Moon,
+      Monitor,
+      Plus,
+      Check,
+      X,
+      Pencil,
+      Trash2,
+      Play,
+      Pause,
+      RotateCcw,
+      FastForward,
+      Timer,
+      Sparkles,
+      Flame,
+      BookOpen,
+      ChevronRight,
+      Menu,
+      Upload,
+      BellRing,
+      Bell,
+      Clock,
+      User,
+      GraduationCap,
+      GripVertical,
+      Cloud,
+      CloudOff,
+      LogIn,
+      LogOut,
+      Copy,
+      ShieldCheck,
+      Bold,
+      Italic,
+      Code,
+      List,
+      ListChecks,
+      Quote,
+      Heading2,
+      Award,
+      Undo2,
+      CheckCircle2,
+      Coffee,
+    } from "lucide-react";
+    import {
+      ResponsiveContainer,
+      BarChart,
+      Bar,
+      XAxis,
+      YAxis,
+      Tooltip,
+      ReferenceLine,
+      Cell,
+    } from "recharts";
+    import { initializeApp } from "firebase/app";
+    import {
+      getAuth,
+      signInAnonymously,
+      onAuthStateChanged,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+    } from "firebase/auth";
+    import { getFirestore, doc, setDoc, onSnapshot } from "firebase/firestore";
+
+    /* ============================================================================
+     * 0. Firebase 雲端資料庫與身分驗證初始化（安全降級保護）
+     * ========================================================================== */
+    let firebaseApp = null;
+    let auth = null;
+    let db = null;
+    try {
+      const firebaseConfig =
+        typeof window.__firebase_config !== "undefined" && window.__firebase_config
+          ? JSON.parse(window.__firebase_config)
+          : null;
+      if (firebaseConfig && firebaseConfig.apiKey) {
+        firebaseApp = initializeApp(firebaseConfig);
+        auth = getAuth(firebaseApp);
+        db = getFirestore(firebaseApp);
+      }
+    } catch (err) {
+      console.warn("Firebase initialization skipped:", err);
+    }
+    const appId =
+      typeof window.__app_id !== "undefined" ? window.__app_id : "study-atelier-yuting";
+
+    /* ============================================================================
+     * 1. 全站共用常數、四科四色標籤系統與初始資料
+     * ========================================================================== */
+    const TODAY_STR = "2026-12-08";
+
+    const INITIAL_USER_PROFILE = {
+      name: "郁婷",
+      initials: "郁婷",
+      role: "視覺傳達設計系 · 大三",
+      semester: "115 學期期末衝刺",
+      bio: "專注於數位包裝視覺、3D 渲染光影、網頁介面設計與動畫分鏡",
+      dailyGoalHours: 3.0,
+      dailyPomodoroTarget: 6,
+      streakDays: 6,
+      reminderEnabled: true,
+      reminderTime: "20:00",
+      reminderDays: ["一", "二", "三", "四", "五"],
+      reminderMessage: "郁婷，該打開 Blender 與分鏡本推進今日期末進度囉！",
+    };
+
+    const NAV_ITEMS = [
+      {
+        id: "home",
+        label: "首頁",
+        title: "學習儀錶版總覽",
+        subtitle: "一覽今日學習狀態、核心統計、智慧學習紀錄與專注節奏",
+        icon: Home,
+      },
+      {
+        id: "calendar",
+        label: "日曆",
+        title: "學習日曆與週間規劃",
+        subtitle: "掌握 12 月作業截止節點並安排每週各科學習時段",
+        icon: Calendar,
+      },
+      {
+        id: "subjects",
+        label: "科目",
+        title: "科目管理與進度",
+        subtitle: "依粉、黃、藍、綠四色標籤追蹤各科作業與智慧學習紀錄",
+        icon: Layers,
+      },
+      {
+        id: "tasks",
+        label: "任務",
+        title: "目標任務清單",
+        subtitle: "支援拖曳排序、優先級管理、截止日期篩選與專注綁定",
+        icon: CheckSquare,
+      },
+      {
+        id: "notes",
+        label: "筆記",
+        title: "Markdown 筆記知識庫",
+        subtitle: "支援 Markdown 即時預覽編輯、跨科目檢索與批次匯入",
+        icon: FileText,
+      },
+      {
+        id: "settings",
+        label: "設定",
+        title: "系統與個人設定",
+        subtitle: "設定每日學習目標、學習提醒排程、帳號登入與雲端同步",
+        icon: Settings,
+      },
+    ];
+
+    const POMODORO_FOCUS_SECONDS = 25 * 60;
+    const POMODORO_BREAK_SECONDS = 5 * 60;
+
+    const SUBJECT_ORDER = ["render3d", "webdesign", "visual3d", "storyboard"];
+
+    const SUBJECT_PALETTE = {
+      render3d: {
+        id: "render3d",
+        name: "3D渲染",
+        shortName: "3D渲染",
+        colorLabel: "粉",
+        hex: "#ec4899",
+        hexLight: "#f472b6",
+        dot: "bg-pink-500",
+        tagLight: "bg-pink-50 text-pink-700 border-pink-200/80",
+        tagDark: "dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-400/30",
+        ringStroke: "stroke-pink-500",
+        barBg: "bg-pink-500",
+      },
+      webdesign: {
+        id: "webdesign",
+        name: "網頁設計",
+        shortName: "網頁設計",
+        colorLabel: "黃",
+        hex: "#eab308",
+        hexLight: "#facc15",
+        dot: "bg-amber-400",
+        tagLight: "bg-amber-50 text-amber-800 border-amber-200/90",
+        tagDark: "dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-300/30",
+        ringStroke: "stroke-amber-400",
+        barBg: "bg-amber-400",
+      },
+      visual3d: {
+        id: "visual3d",
+        name: "3D視覺表現",
+        shortName: "3D視覺表現",
+        colorLabel: "藍",
+        hex: "#0ea5e9",
+        hexLight: "#38bdf8",
+        dot: "bg-sky-500",
+        tagLight: "bg-sky-50 text-sky-700 border-sky-200/80",
+        tagDark: "dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/30",
+        ringStroke: "stroke-sky-500",
+        barBg: "bg-sky-500",
+      },
+      storyboard: {
+        id: "storyboard",
+        name: "動畫分鏡",
+        shortName: "動畫分鏡",
+        colorLabel: "綠",
+        hex: "#10b981",
+        hexLight: "#34d399",
+        dot: "bg-emerald-500",
+        tagLight: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+        tagDark: "dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30",
+        ringStroke: "stroke-emerald-500",
+        barBg: "bg-emerald-500",
+      },
+    };
+
+    const PRIORITY_META = {
+      high: {
+        label: "高優先",
+        light: "bg-rose-50 text-rose-700 border-rose-200/80",
+        dark: "dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/30",
+      },
+      medium: {
+        label: "中優先",
+        light: "bg-amber-50 text-amber-700 border-amber-200/80",
+        dark: "dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/30",
+      },
+      low: {
+        label: "低優先",
+        light: "bg-zinc-100 text-zinc-600 border-zinc-200/80",
+        dark: "dark:bg-white/10 dark:text-zinc-300 dark:border-white/15",
+      },
+    };
+
+    const INITIAL_GOALS = [
+      {
+        id: "g-1",
+        subjectKey: "render3d",
+        title: "3D渲染期末作業第二次評圖",
+        progress: 100,
+        completed: true,
+        dueLabel: "已完成評圖",
+      },
+      {
+        id: "g-2",
+        subjectKey: "webdesign",
+        title: "網頁設計課堂練習11",
+        progress: 85,
+        completed: false,
+        dueLabel: "進度 85% · 剩 2 天",
+      },
+      {
+        id: "g-3",
+        subjectKey: "visual3d",
+        title: "HW5- 貓裏法默-數位包裝設計",
+        progress: 40,
+        completed: false,
+        dueLabel: "產品照3張 + 情境圖1張",
+      },
+      {
+        id: "g-4",
+        subjectKey: "storyboard",
+        title: "動畫分鏡",
+        progress: 20,
+        completed: false,
+        dueLabel: "進度 20% · 持續繪製中",
+      },
+    ];
+
+    const INITIAL_TASKS = [
+      {
+        id: "t-1",
+        title: "3D渲染期末作業第二次評圖",
+        subjectKey: "render3d",
+        dueDate: "2026-12-06",
+        priority: "high",
+        completed: true,
+      },
+      {
+        id: "t-2",
+        title: "網頁設計課堂練習11（完成 85%，補齊響應式排版細節）",
+        subjectKey: "webdesign",
+        dueDate: "2026-12-08",
+        priority: "high",
+        completed: false,
+      },
+      {
+        id: "t-3",
+        title: "HW5- 貓裏法默-數位包裝設計-產品照三張＋情境模擬圖一張",
+        subjectKey: "visual3d",
+        dueDate: "2026-12-10",
+        priority: "high",
+        completed: false,
+      },
+      {
+        id: "t-4",
+        title: "動畫分鏡（目前進度 20%，完成第 7～12 格分鏡草稿）",
+        subjectKey: "storyboard",
+        dueDate: "2026-12-12",
+        priority: "medium",
+        completed: false,
+      },
+      {
+        id: "t-5",
+        title: "整理 3D 渲染三點打光與 Cycles 降噪參數筆記",
+        subjectKey: "render3d",
+        dueDate: "2026-12-07",
+        priority: "low",
+        completed: true,
+      },
+    ];
+
+    const WEEKLY_STUDY_DATA = [
+      {
+        day: "週一",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 1.4, tasks: 1 },
+          webdesign: { hours: 0.7, tasks: 1 },
+          visual3d: { hours: 0.3, tasks: 0 },
+          storyboard: { hours: 0.2, tasks: 0 },
+        },
+      },
+      {
+        day: "週二",
+        isToday: true,
+        bySubject: {
+          render3d: { hours: 0.9, tasks: 1 },
+          webdesign: { hours: 0.8, tasks: 1 },
+          visual3d: { hours: 0.4, tasks: 0 },
+          storyboard: { hours: 0.3, tasks: 0 },
+        },
+      },
+      {
+        day: "週三",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 1.2, tasks: 1 },
+          webdesign: { hours: 1.0, tasks: 1 },
+          visual3d: { hours: 0.5, tasks: 0 },
+          storyboard: { hours: 0.4, tasks: 1 },
+        },
+      },
+      {
+        day: "週四",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 0.8, tasks: 1 },
+          webdesign: { hours: 1.1, tasks: 1 },
+          visual3d: { hours: 0.6, tasks: 1 },
+          storyboard: { hours: 0.9, tasks: 1 },
+        },
+      },
+      {
+        day: "週五",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 0.6, tasks: 0 },
+          webdesign: { hours: 0.6, tasks: 1 },
+          visual3d: { hours: 0.9, tasks: 1 },
+          storyboard: { hours: 0.5, tasks: 1 },
+        },
+      },
+      {
+        day: "週六",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 1.1, tasks: 1 },
+          webdesign: { hours: 0.5, tasks: 0 },
+          visual3d: { hours: 0.8, tasks: 1 },
+          storyboard: { hours: 0.6, tasks: 1 },
+        },
+      },
+      {
+        day: "週日",
+        isToday: false,
+        bySubject: {
+          render3d: { hours: 0.7, tasks: 1 },
+          webdesign: { hours: 0.4, tasks: 0 },
+          visual3d: { hours: 0.6, tasks: 1 },
+          storyboard: { hours: 0.5, tasks: 0 },
+        },
+      },
+    ];
+
+    const MONTHLY_STUDY_DATA = Array.from({ length: 30 }, (_, idx) => {
+      const dayNum = idx + 1;
+      const dateStr = `2026-12-${String(dayNum).padStart(2, "0")}`;
+      const isToday = dateStr === TODAY_STR;
+      const base = [1.8, 2.4, 3.1, 2.7, 1.5, 3.4, 2.9, 2.4][idx % 8];
+      return {
+        label: `${dayNum}日`,
+        date: dateStr,
+        isToday,
+        bySubject: {
+          render3d: { hours: Number((base * 0.35).toFixed(1)), tasks: dayNum % 2 === 0 ? 1 : 0 },
+          webdesign: { hours: Number((base * 0.28).toFixed(1)), tasks: dayNum % 3 === 0 ? 1 : 0 },
+          visual3d: { hours: Number((base * 0.22).toFixed(1)), tasks: dayNum % 4 === 0 ? 1 : 0 },
+          storyboard: { hours: Number((base * 0.15).toFixed(1)), tasks: dayNum % 5 === 0 ? 1 : 0 },
+        },
+      };
+    });
+
+    const INITIAL_ACTIVITIES = [
+      {
+        id: "act-1",
+        time: "今天 21:10",
+        title: "完成「3D渲染期末作業第二次評圖」最終算圖與繳交",
+        subjectKey: "render3d",
+      },
+      {
+        id: "act-2",
+        time: "今天 18:45",
+        title: "推進「網頁設計課堂練習11」至 85% 完成度",
+        subjectKey: "webdesign",
+      },
+      {
+        id: "act-3",
+        time: "昨天 22:20",
+        title: "建立「HW5- 貓裏法默-數位包裝設計」3 視角產品攝影棚燈光",
+        subjectKey: "visual3d",
+      },
+      {
+        id: "act-4",
+        time: "12月06日",
+        title: "繪製「動畫分鏡」前 6 格鏡頭運動與轉場草稿（20%）",
+        subjectKey: "storyboard",
+      },
+    ];
+
+    const INITIAL_COURSES = [
+      {
+        id: "c-1",
+        subjectKey: "render3d",
+        title: "3D渲染期末作業第二次評圖",
+        meta: "材質光影調整 · 100% 已完成",
+        progress: 100,
+      },
+      {
+        id: "c-2",
+        subjectKey: "webdesign",
+        title: "網頁設計課堂練習11",
+        meta: "Grid 響應式版面 · 目前進度 85%",
+        progress: 85,
+      },
+      {
+        id: "c-3",
+        subjectKey: "visual3d",
+        title: "HW5- 貓裏法默-數位包裝設計",
+        meta: "產品照三張＋情境模擬圖一張",
+        progress: 40,
+      },
+      {
+        id: "c-4",
+        subjectKey: "storyboard",
+        title: "動畫分鏡腳本與動態預演",
+        meta: "分鏡草稿繪製 · 目前進度 20%",
+        progress: 20,
+      },
+    ];
+
+    const INITIAL_NOTES = [
+      {
+        id: "n-1",
+        title: "Blender Cycles 玻璃與金屬材質降噪參數",
+        subjectKey: "render3d",
+        date: "2026-12-08",
+        tags: ["Cycles", "打光", "期末評圖"],
+        content:
+          "## Cycles 算圖優化重點\n\n- **Samples**：設定 `256` 搭配 `OpenImageDenoise (Albedo + Normal)`\n- **光影層次**：主光使用暖色面光（`4200K`），輪廓光使用冷色點光拉出邊緣高光\n- **Roughness 貼圖**：接入 `ColorRamp` 微調反射對比，避免塑膠感過重。",
+      },
+      {
+        id: "n-2",
+        title: "Tailwind CSS Grid 響應式卡片與字級階層規範",
+        subjectKey: "webdesign",
+        date: "2026-12-07",
+        tags: ["RWD", "Tailwind", "課堂練習11"],
+        content:
+          "## 課堂練習 11 排版檢查清單\n\n- [x] 桌機版採用 `grid-cols-12` 不對稱雙欄配置\n- [x] 統計數字加上 `tabular-nums` 避免計時跳動\n- [ ] 手機版 375px 寬度確認卡片內距與按鈕可點擊區域。",
+      },
+      {
+        id: "n-3",
+        title: "貓裏法默數位包裝視覺拍攝分鏡與情境設定",
+        subjectKey: "visual3d",
+        date: "2026-12-06",
+        tags: ["數位包裝", "貓裏法默", "HW5"],
+        content:
+          "## HW5 輸出清單規劃\n\n1. **產品照 1**：正面 45 度標準展示視角（強調燙金 Logo 質感）\n2. **產品照 2**：禮盒展開俯視結構圖\n3. **產品照 3**：微距材質與刀模壓紋特寫\n4. **情境模擬圖**：木質餐桌晨光茶席氛圍合成。",
+      },
+      {
+        id: "n-4",
+        title: "動畫分鏡鏡頭語言：推軌與越軸避雷筆記",
+        subjectKey: "storyboard",
+        date: "2026-12-05",
+        tags: ["分鏡", "運鏡", "節奏"],
+        content:
+          "## 第 7～12 格分鏡節奏設計\n\n> 角色轉身瞬間使用「動作順剪（Match on Action）」銜接特寫鏡頭。\n\n- **07 鏡**：中景建立空間關係（2.5 秒）\n- **08 鏡**：緩慢推進至手部關鍵道具（1.8 秒）",
+      },
+    ];
+
+    const INITIAL_WEEKLY_SCHEDULE = [
+      { id: "ws-1", weekday: "週一", time: "19:30 - 21:00", title: "3D 渲染最終算圖輸出檢查", subjectKey: "render3d", done: true },
+      { id: "ws-2", weekday: "週二", time: "20:00 - 21:30", title: "完成網頁設計課堂練習 11 剩餘 15%", subjectKey: "webdesign", done: false },
+      { id: "ws-3", weekday: "週三", time: "19:00 - 21:00", title: "貓裏法默包裝三視角產品照算圖", subjectKey: "visual3d", done: false },
+      { id: "ws-4", weekday: "週四", time: "20:00 - 21:30", title: "繪製動畫分鏡第 7～12 格草稿", subjectKey: "storyboard", done: false },
+      { id: "ws-5", weekday: "週五", time: "19:30 - 21:00", title: "貓裏法默情境模擬圖光影合成", subjectKey: "visual3d", done: false },
+      { id: "ws-6", weekday: "週六", time: "14:00 - 16:30", title: "四科週進度複盤與作品集排版整理", subjectKey: "render3d", done: false },
+    ];
+
+    /* ============================================================================
+     * 2. ThemeProvider 與深淺模式切換
+     * ========================================================================== */
+    const ThemeContext = createContext({
+      theme: "light",
+      resolvedTheme: "light",
+      setTheme: () => {},
+    });
+
+    function useTheme() {
+      return useContext(ThemeContext);
+    }
+
+    function ThemeProvider({ children }) {
+      const [theme, setThemeState] = useState(() => {
+        try {
+          return window.localStorage.getItem("study-atelier-theme") || "light";
+        } catch {
+          return "light";
+        }
+      });
+
+      const [systemDark, setSystemDark] = useState(() => {
+        if (typeof window === "undefined") return false;
+        return window.matchMedia("(prefers-color-scheme: dark)").matches;
+      });
+
+      useEffect(() => {
+        const mq = window.matchMedia("(prefers-color-scheme: dark)");
+        const handler = (e) => setSystemDark(e.matches);
+        mq.addEventListener("change", handler);
+        return () => mq.removeEventListener("change", handler);
+      }, []);
+
+      const resolvedTheme =
+        theme === "system" ? (systemDark ? "dark" : "light") : theme;
+
+      useEffect(() => {
+        const root = document.documentElement;
+        root.classList.toggle("dark", resolvedTheme === "dark");
+        try {
+          window.localStorage.setItem("study-atelier-theme", theme);
+        } catch {}
+      }, [theme, resolvedTheme]);
+
+      return (
+        <ThemeContext.Provider
+          value={{ theme, resolvedTheme, setTheme: setThemeState }}
+        >
+          {children}
+        </ThemeContext.Provider>
+      );
+    }
+
+    function ThemeToggle() {
+      const { theme, setTheme } = useTheme();
+      const [open, setOpen] = useState(false);
+      const ref = useRef(null);
+
+      useEffect(() => {
+        const handleClick = (e) => {
+          if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener("mousedown", handleClick);
+        return () => document.removeEventListener("mousedown", handleClick);
+      }, []);
+
+      const options = [
+        { id: "light", label: "淺色模式", icon: Sun },
+        { id: "dark", label: "深色模式", icon: Moon },
+        { id: "system", label: "跟隨系統", icon: Monitor },
+      ];
+
+      return (
+        <div ref={ref} className="relative">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label="切換顯示模式"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <Sun className="h-4 w-4 dark:hidden" />
+            <Moon className="hidden h-4 w-4 dark:block" />
+          </button>
+
+          {open && (
+            <div className="absolute right-0 z-50 mt-2 w-36 rounded-xl border border-zinc-200/90 bg-white/95 p-1 shadow-xl backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95">
+              {options.map((opt) => {
+                const Icon = opt.icon;
+                const active = theme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setTheme(opt.id);
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+                      active
+                        ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white"
+                        : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-3.5 w-3.5" />
+                      {opt.label}
+                    </span>
+                    {active && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 3. 基礎視覺元件與工具函式
+     * ========================================================================== */
+    function SurfaceCard({ children, className = "" }) {
+      return (
+        <div
+          className={`rounded-[22px] border border-zinc-200/80 bg-white/95 shadow-[0_1px_3px_rgba(0,0,0,0.03),0_10px_28px_-14px_rgba(0,0,0,0.06)] backdrop-blur-sm transition-colors dark:border-zinc-800/90 dark:bg-zinc-900/90 dark:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.5)] ${className}`}
+        >
+          {children}
+        </div>
+      );
+    }
+
+    function SubjectTag({ subjectKey, size = "sm" }) {
+      const meta = SUBJECT_PALETTE[subjectKey] || SUBJECT_PALETTE.render3d;
+      const sizeCls =
+        size === "xs"
+          ? "px-2 py-0.5 text-[11px]"
+          : "px-2.5 py-0.5 text-xs";
+      return (
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border font-medium ${sizeCls} ${meta.tagLight} ${meta.tagDark}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+          {meta.name}
+        </span>
+      );
+    }
+
+    function RadialRing({ progress, subjectKey, size = 54, strokeWidth = 5 }) {
+      const meta = SUBJECT_PALETTE[subjectKey] || SUBJECT_PALETTE.render3d;
+      const radius = (size - strokeWidth) / 2;
+      const circumference = 2 * Math.PI * radius;
+      const clamped = Math.max(0, Math.min(100, progress));
+      const offset = circumference - (clamped / 100) * circumference;
+
+      return (
+        <div
+          className="relative inline-flex items-center justify-center"
+          style={{ width: size, height: size }}
+        >
+          <svg width={size} height={size} className="-rotate-90">
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              strokeWidth={strokeWidth}
+              className="stroke-zinc-100 dark:stroke-zinc-800"
+            />
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              strokeWidth={strokeWidth}
+              strokeDasharray={circumference}
+              strokeDashoffset={offset}
+              strokeLinecap="round"
+              className={`${meta.ringStroke} transition-all duration-500`}
+            />
+          </svg>
+          <span className="absolute text-[11px] font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">
+            {clamped}%
+          </span>
+        </div>
+      );
+    }
+
+    function CustomBarTooltip({ active, payload, label, metric }) {
+      if (!active || !payload || !payload.length) return null;
+      const val = payload[0].value;
+      return (
+        <div className="rounded-xl border border-zinc-200/90 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95">
+          <div className="font-medium text-zinc-500 dark:text-zinc-400">{label}</div>
+          <div className="mt-0.5 font-semibold tabular-nums text-zinc-900 dark:text-white">
+            {metric === "hours" ? `${val} 小時` : `${val} 項任務`}
+          </div>
+        </div>
+      );
+    }
+
+    function getDueDateMeta(dueDate, completed) {
+      if (completed) {
+        return {
+          label: "已完成",
+          cls: "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30",
+          urgency: 99,
+        };
+      }
+      if (!dueDate) {
+        return {
+          label: "無期限",
+          cls: "bg-zinc-100 text-zinc-600 border-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
+          urgency: 50,
+        };
+      }
+      if (dueDate < TODAY_STR) {
+        return {
+          label: `已逾期 · ${dueDate.slice(5)}`,
+          cls: "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/30",
+          urgency: 0,
+        };
+      }
+      if (dueDate === TODAY_STR) {
+        return {
+          label: "今日到期",
+          cls: "bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-300/30",
+          urgency: 1,
+        };
+      }
+      return {
+        label: dueDate.slice(5).replace("-", "/"),
+        cls: "bg-zinc-100/80 text-zinc-600 border-zinc-200/80 dark:bg-zinc-800/80 dark:text-zinc-300 dark:border-zinc-700",
+        urgency: 10,
+      };
+    }
+
+    function buildNoteExcerpt(content) {
+      return content
+        .replace(/[#>*`\-[\]]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 72);
+    }
+
+    function HighlightText({ text, query }) {
+      if (!query || !query.trim()) return <>{text}</>;
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const parts = text.split(new RegExp(`(${escaped})`, "gi"));
+      return (
+        <>
+          {parts.map((part, i) =>
+            part.toLowerCase() === query.trim().toLowerCase() ? (
+              <mark
+                key={i}
+                className="rounded bg-amber-200/80 px-0.5 text-zinc-950 dark:bg-amber-400/30 dark:text-amber-100"
+              >
+                {part}
+              </mark>
+            ) : (
+              part
+            )
+          )}
+        </>
+      );
+    }
+
+    /* ============================================================================
+     * 4. Markdown 簡易即時渲染器與編輯器
+     * ========================================================================== */
+    function SimpleMarkdownPreview({ content }) {
+      const lines = (content || "").split("\n");
+      return (
+        <div className="space-y-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+          {lines.map((line, idx) => {
+            const trimmed = line.trim();
+            if (!trimmed) return <div key={idx} className="h-2" />;
+            if (trimmed.startsWith("## ")) {
+              return (
+                <h3
+                  key={idx}
+                  className="pt-1 text-base font-semibold text-zinc-900 dark:text-white"
+                >
+                  {trimmed.slice(3)}
+                </h3>
+              );
+            }
+            if (trimmed.startsWith("> ")) {
+              return (
+                <blockquote
+                  key={idx}
+                  className="border-l-2 border-zinc-300 pl-3 italic text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                >
+                  {trimmed.slice(2)}
+                </blockquote>
+              );
+            }
+            if (trimmed.startsWith("- [x] ") || trimmed.startsWith("- [ ] ")) {
+              const checked = trimmed.startsWith("- [x] ");
+              return (
+                <div key={idx} className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] ${
+                      checked
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : "border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    {checked ? "✓" : ""}
+                  </span>
+                  <span className={checked ? "line-through opacity-60" : ""}>
+                    {trimmed.slice(6)}
+                  </span>
+                </div>
+              );
+            }
+            if (trimmed.startsWith("- ")) {
+              return (
+                <div key={idx} className="flex items-start gap-2 pl-1">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400" />
+                  <span>{trimmed.slice(2)}</span>
+                </div>
+              );
+            }
+            return <p key={idx}>{line}</p>;
+          })}
+        </div>
+      );
+    }
+
+    function MarkdownEditor({ value, onChange }) {
+      const [mode, setMode] = useState("split");
+      const textareaRef = useRef(null);
+
+      const insertSyntax = (prefix, suffix = "") => {
+        const el = textareaRef.current;
+        if (!el) return;
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const selected = value.slice(start, end) || "文字內容";
+        const next =
+          value.slice(0, start) + prefix + selected + suffix + value.slice(end);
+        onChange(next);
+      };
+
+      const tools = [
+        { icon: Heading2, label: "標題", action: () => insertSyntax("## ") },
+        { icon: Bold, label: "粗體", action: () => insertSyntax("**", "**") },
+        { icon: Italic, label: "斜體", action: () => insertSyntax("*", "*") },
+        { icon: Code, label: "程式碼", action: () => insertSyntax("`", "`") },
+        { icon: List, label: "項目符號", action: () => insertSyntax("- ") },
+        { icon: ListChecks, label: "待辦核取", action: () => insertSyntax("- [ ] ") },
+        { icon: Quote, label: "引言", action: () => insertSyntax("> ") },
+      ];
+
+      return (
+        <div className="overflow-hidden rounded-2xl border border-zinc-200/90 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/80 bg-white/80 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/80">
+            <div className="flex flex-wrap items-center gap-1">
+              {tools.map((t, i) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={t.action}
+                    title={t.label}
+                    className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex rounded-lg bg-zinc-100 p-0.5 text-[11px] font-medium dark:bg-zinc-800">
+              {[
+                { id: "edit", label: "編輯" },
+                { id: "split", label: "雙欄" },
+                { id: "preview", label: "預覽" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMode(m.id)}
+                  className={`rounded-md px-2 py-0.5 transition ${
+                    mode === m.id
+                      ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-700 dark:text-white"
+                      : "text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className={`grid ${
+              mode === "split" ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            {mode !== "preview" && (
+              <textarea
+                ref={textareaRef}
+                rows={7}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                placeholder="支援 Markdown 語法（## 標題、**粗體**、- 清單、- [ ] 待辦）..."
+                className="w-full resize-none bg-transparent p-3.5 font-mono text-xs leading-relaxed text-zinc-800 outline-none dark:text-zinc-200"
+              />
+            )}
+            {mode !== "edit" && (
+              <div
+                className={`min-h-[168px] p-3.5 ${
+                  mode === "split"
+                    ? "border-t border-zinc-200/80 md:border-l md:border-t-0 dark:border-zinc-800"
+                    : ""
+                }`}
+              >
+                <SimpleMarkdownPreview content={value} />
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 5. 蕃茄鐘計時器元件
+     * ========================================================================== */
+    function PomodoroTimerCard({
+      focusedTask,
+      onClearFocusTask,
+      onCompleteFocusRound,
+      completedRoundsToday,
+      dailyTargetRounds,
+    }) {
+      const [mode, setMode] = useState("focus");
+      const [secondsLeft, setSecondsLeft] = useState(POMODORO_FOCUS_SECONDS);
+      const [isRunning, setIsRunning] = useState(false);
+      const [justFinishedFocus, setJustFinishedFocus] = useState(false);
+
+      const totalSeconds =
+        mode === "focus" ? POMODORO_FOCUS_SECONDS : POMODORO_BREAK_SECONDS;
+
+      const finishRound = useCallback(() => {
+        setIsRunning(false);
+        if (mode === "focus") {
+          setJustFinishedFocus(true);
+          onCompleteFocusRound?.(focusedTask);
+          setMode("break");
+          setSecondsLeft(POMODORO_BREAK_SECONDS);
+        } else {
+          setJustFinishedFocus(false);
+          setMode("focus");
+          setSecondsLeft(POMODORO_FOCUS_SECONDS);
+        }
+      }, [mode, focusedTask, onCompleteFocusRound]);
+
+      useEffect(() => {
+        if (!isRunning) return;
+        const timer = window.setInterval(() => {
+          setSecondsLeft((prev) => {
+            if (prev <= 1) {
+              window.clearInterval(timer);
+              finishRound();
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+        return () => window.clearInterval(timer);
+      }, [isRunning, finishRound]);
+
+      const switchMode = (nextMode) => {
+        setIsRunning(false);
+        setJustFinishedFocus(false);
+        setMode(nextMode);
+        setSecondsLeft(
+          nextMode === "focus" ? POMODORO_FOCUS_SECONDS : POMODORO_BREAK_SECONDS
+        );
+      };
+
+      const resetTimer = () => {
+        setIsRunning(false);
+        setJustFinishedFocus(false);
+        setSecondsLeft(totalSeconds);
+      };
+
+      const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+      const secs = String(secondsLeft % 60).padStart(2, "0");
+      const progressRatio = (totalSeconds - secondsLeft) / totalSeconds;
+      const size = 164;
+      const stroke = 7;
+      const radius = (size - stroke) / 2;
+      const circumference = 2 * Math.PI * radius;
+      const dashOffset = circumference * (1 - progressRatio);
+
+      const activeSubject = focusedTask
+        ? SUBJECT_PALETTE[focusedTask.subjectKey]
+        : null;
+
+      return (
+        <SurfaceCard className="p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isRunning
+                    ? mode === "focus"
+                      ? "animate-pulse bg-rose-500"
+                      : "animate-pulse bg-emerald-500"
+                    : "bg-zinc-300 dark:bg-zinc-700"
+                }`}
+              />
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                蕃茄鐘專注計時
+              </h2>
+            </div>
+            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+              今日 {completedRoundsToday}/{dailyTargetRounds} 輪
+            </span>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-2 rounded-xl bg-zinc-100/90 p-1 text-xs font-medium dark:bg-zinc-800/90">
+            <button
+              type="button"
+              onClick={() => switchMode("focus")}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${
+                mode === "focus"
+                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-900 dark:text-white"
+                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+              }`}
+            >
+              <Timer className="h-3.5 w-3.5" />
+              專注 25分
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("break")}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 transition ${
+                mode === "break"
+                  ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-900 dark:text-white"
+                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+              }`}
+            >
+              <Coffee className="h-3.5 w-3.5" />
+              休息 5分
+            </button>
+          </div>
+
+          {justFinishedFocus && (
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/90 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+              <span>完成一輪專注！已計入 25 分鐘，起來喝水休息 5 分鐘吧。</span>
+              <button
+                type="button"
+                onClick={() => setJustFinishedFocus(false)}
+                className="ml-2 text-emerald-700 hover:opacity-75 dark:text-emerald-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="my-4 flex flex-col items-center justify-center">
+            <div className="relative flex items-center justify-center">
+              <svg width={size} height={size} className="-rotate-90">
+                <circle
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  strokeWidth={stroke}
+                  className="stroke-zinc-100 dark:stroke-zinc-800"
+                />
+                <circle
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  strokeWidth={stroke}
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  strokeLinecap="round"
+                  className={`transition-all duration-500 ${
+                    mode === "break"
+                      ? "stroke-emerald-500"
+                      : activeSubject
+                      ? activeSubject.ringStroke
+                      : "stroke-zinc-900 dark:stroke-zinc-100"
+                  }`}
+                />
+              </svg>
+              <div className="absolute flex flex-col items-center">
+                <span className="text-4xl font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-white">
+                  {mins}:{secs}
+                </span>
+                <span className="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {isRunning
+                    ? mode === "focus"
+                      ? "深度專注中"
+                      : "短暫休息中"
+                    : mode === "focus"
+                    ? "準備開始專注"
+                    : "準備休息放鬆"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-3.5 rounded-xl border border-zinc-200/70 bg-zinc-50/80 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950/60">
+            {focusedTask ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <SubjectTag subjectKey={focusedTask.subjectKey} size="xs" />
+                  <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
+                    {focusedTask.title}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClearFocusTask}
+                  className="shrink-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                  title="解除綁定"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="text-center text-zinc-500 dark:text-zinc-400">
+                可從下方任務列點擊計時圖示綁定專注目標
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsRunning((v) => !v)}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+            >
+              {isRunning ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" />
+                  暫停計時
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5" />
+                  {mode === "focus" ? "開始專注" : "開始休息"}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={resetTimer}
+              title="重設時間"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={finishRound}
+              title="立即完成本輪（演示提示休息）"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <FastForward className="h-4 w-4" />
+            </button>
+          </div>
+        </SurfaceCard>
+      );
+    }
+
+    /* ============================================================================
+     * 6. 任務新增 / 編輯彈窗
+     * ========================================================================== */
+    function TaskFormModal({ open, initialTask, defaultSubjectKey, onClose, onSave }) {
+      const [title, setTitle] = useState("");
+      const [subjectKey, setSubjectKey] = useState("render3d");
+      const [dueDate, setDueDate] = useState(TODAY_STR);
+      const [priority, setPriority] = useState("medium");
+      const [completed, setCompleted] = useState(false);
+
+      useEffect(() => {
+        if (!open) return;
+        if (initialTask) {
+          setTitle(initialTask.title);
+          setSubjectKey(initialTask.subjectKey);
+          setDueDate(initialTask.dueDate || TODAY_STR);
+          setPriority(initialTask.priority || "medium");
+          setCompleted(Boolean(initialTask.completed));
+        } else {
+          setTitle("");
+          setSubjectKey(
+            defaultSubjectKey && defaultSubjectKey !== "all"
+              ? defaultSubjectKey
+              : "render3d"
+          );
+          setDueDate(TODAY_STR);
+          setPriority("medium");
+          setCompleted(false);
+        }
+      }, [open, initialTask, defaultSubjectKey]);
+
+      if (!open) return null;
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!title.trim()) return;
+        onSave({
+          title: title.trim(),
+          subjectKey,
+          dueDate,
+          priority,
+          completed,
+        });
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
+                {initialTask ? "編輯學習任務" : "新增學習任務"}
+              </h3>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  任務名稱
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="例如：完成貓裏法默包裝情境模擬圖"
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    所屬科目
+                  </label>
+                  <select
+                    value={subjectKey}
+                    onChange={(e) => setSubjectKey(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs font-medium text-zinc-900 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                  >
+                    {SUBJECT_ORDER.map((k) => (
+                      <option key={k} value={k}>
+                        {SUBJECT_PALETTE[k].name}（{SUBJECT_PALETTE[k].colorLabel}）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    截止日期
+                  </label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-900 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    優先級
+                  </label>
+                  <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs font-medium text-zinc-900 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                  >
+                    <option value="high">高優先</option>
+                    <option value="medium">中優先</option>
+                    <option value="low">低優先</option>
+                  </select>
+                </div>
+
+                <div className="flex items-end pb-1">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={completed}
+                      onChange={(e) => setCompleted(e.target.checked)}
+                      className="h-4 w-4 rounded border-zinc-300"
+                    />
+                    標記為已完成
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                >
+                  儲存任務
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 7. 全域筆記搜尋與 Markdown 編輯彈窗
+     * ========================================================================== */
+    function NoteSearchModal({
+      open,
+      notes,
+      initialSelectedNoteId,
+      onClose,
+      onCreateNote,
+      onUpdateNote,
+      onDeleteNote,
+    }) {
+      const [query, setQuery] = useState("");
+      const [subjectFilter, setSubjectFilter] = useState("all");
+      const [tagFilter, setTagFilter] = useState("all");
+      const [selectedId, setSelectedId] = useState(null);
+      const [isCreating, setIsCreating] = useState(false);
+
+      const [draftTitle, setDraftTitle] = useState("");
+      const [draftSubject, setDraftSubject] = useState("render3d");
+      const [draftTags, setDraftTags] = useState("");
+      const [draftContent, setDraftContent] = useState("");
+
+      useEffect(() => {
+        if (!open) return;
+        if (initialSelectedNoteId) {
+          setSelectedId(initialSelectedNoteId);
+          setIsCreating(false);
+        } else if (notes.length > 0 && !selectedId) {
+          setSelectedId(notes[0].id);
+        }
+      }, [open, initialSelectedNoteId, notes]);
+
+      const allTags = useMemo(() => {
+        const set = new Set();
+        notes.forEach((n) => (n.tags || []).forEach((t) => set.add(t)));
+        return Array.from(set);
+      }, [notes]);
+
+      const filteredNotes = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return notes.filter((n) => {
+          if (subjectFilter !== "all" && n.subjectKey !== subjectFilter)
+            return false;
+          if (tagFilter !== "all" && !(n.tags || []).includes(tagFilter))
+            return false;
+          if (!q) return true;
+          return (
+            n.title.toLowerCase().includes(q) ||
+            n.content.toLowerCase().includes(q) ||
+            (n.tags || []).some((t) => t.toLowerCase().includes(q))
+          );
+        });
+      }, [notes, query, subjectFilter, tagFilter]);
+
+      const activeNote =
+        filteredNotes.find((n) => n.id === selectedId) ||
+        notes.find((n) => n.id === selectedId) ||
+        null;
+
+      useEffect(() => {
+        if (isCreating) {
+          setDraftTitle("");
+          setDraftSubject("render3d");
+          setDraftTags("");
+          setDraftContent("## 新學習筆記\n\n- 重點整理：");
+        } else if (activeNote) {
+          setDraftTitle(activeNote.title);
+          setDraftSubject(activeNote.subjectKey);
+          setDraftTags((activeNote.tags || []).join(", "));
+          setDraftContent(activeNote.content);
+        }
+      }, [activeNote, isCreating]);
+
+      if (!open) return null;
+
+      const handleSaveNote = () => {
+        if (!draftTitle.trim()) return;
+        const parsedTags = draftTags
+          .split(/[,，\s]+/)
+          .map((t) => t.trim())
+          .filter(Boolean);
+        if (isCreating) {
+          const created = onCreateNote({
+            title: draftTitle.trim(),
+            subjectKey: draftSubject,
+            date: TODAY_STR,
+            tags: parsedTags.length ? parsedTags : ["隨手記"],
+            content: draftContent,
+          });
+          setIsCreating(false);
+          if (created?.id) setSelectedId(created.id);
+        } else if (activeNote) {
+          onUpdateNote(activeNote.id, {
+            title: draftTitle.trim(),
+            subjectKey: draftSubject,
+            date: TODAY_STR,
+            tags: parsedTags,
+            content: draftContent,
+          });
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-3 sm:p-6 backdrop-blur-xs">
+          <div className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex items-center gap-3 border-b border-zinc-200/80 px-5 py-3.5 dark:border-zinc-800">
+              <Search className="h-4 w-4 text-zinc-400" />
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜尋筆記標題、Markdown 內文或標籤..."
+                className="flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setIsCreating(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新增筆記
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-200/70 bg-zinc-50/70 px-5 py-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/50">
+              <button
+                type="button"
+                onClick={() => setSubjectFilter("all")}
+                className={`rounded-full px-2.5 py-1 font-medium transition ${
+                  subjectFilter === "all"
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "bg-white text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300"
+                }`}
+              >
+                全部科目
+              </button>
+              {SUBJECT_ORDER.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSubjectFilter(k)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition ${
+                    subjectFilter === k
+                      ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                      : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${SUBJECT_PALETTE[k].dot}`}
+                  />
+                  {SUBJECT_PALETTE[k].name}
+                </button>
+              ))}
+              {allTags.length > 0 && (
+                <select
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  className="ml-auto rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs text-zinc-700 outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                >
+                  <option value="all">所有標籤</option>
+                  {allTags.map((t) => (
+                    <option key={t} value={t}>
+                      #{t}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12">
+              <div className="overflow-y-auto border-b border-zinc-200/80 p-3 md:col-span-4 md:border-b-0 md:border-r dark:border-zinc-800">
+                {filteredNotes.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-zinc-400">
+                    找不到符合條件的筆記
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredNotes.map((n) => {
+                      const active = !isCreating && activeNote?.id === n.id;
+                      return (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setIsCreating(false);
+                            setSelectedId(n.id);
+                          }}
+                          className={`w-full rounded-2xl border p-3 text-left transition ${
+                            active
+                              ? "border-zinc-900/20 bg-zinc-100/90 dark:border-white/15 dark:bg-zinc-800"
+                              : "border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <SubjectTag subjectKey={n.subjectKey} size="xs" />
+                            <span className="text-[11px] tabular-nums text-zinc-400">
+                              {n.date}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 line-clamp-1 text-xs font-semibold text-zinc-900 dark:text-white">
+                            <HighlightText text={n.title} query={query} />
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <HighlightText
+                              text={buildNoteExcerpt(n.content)}
+                              query={query}
+                            />
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="overflow-y-auto p-5 md:col-span-8">
+                {isCreating || activeNote ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={draftTitle}
+                        onChange={(e) => setDraftTitle(e.target.value)}
+                        placeholder="輸入筆記標題..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-sm font-semibold text-zinc-900 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                      />
+                      <select
+                        value={draftSubject}
+                        onChange={(e) => setDraftSubject(e.target.value)}
+                        className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs font-medium text-zinc-900 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+                      >
+                        {SUBJECT_ORDER.map((k) => (
+                          <option key={k} value={k}>
+                            {SUBJECT_PALETTE[k].name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={draftTags}
+                      onChange={(e) => setDraftTags(e.target.value)}
+                      placeholder="標籤（以逗號分隔，例如：Cycles, 期末評圖）"
+                      className="w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-1.5 text-xs text-zinc-700 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+                    />
+
+                    <MarkdownEditor
+                      value={draftContent}
+                      onChange={setDraftContent}
+                    />
+
+                    <div className="flex items-center justify-between pt-1">
+                      {!isCreating && activeNote ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteNote(activeNote.id);
+                            setSelectedId(null);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          刪除筆記
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleSaveNote}
+                        className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        {isCreating ? "建立筆記" : "儲存更新"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-zinc-400">
+                    選擇左側筆記或點擊「新增筆記」開始撰寫
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 8. 帳號登入與雲端同步彈窗
+     * ========================================================================== */
+    function AuthCloudModal({
+      open,
+      onClose,
+      cloudUser,
+      syncStatus,
+      lastSyncedAt,
+      onGoogleLogin,
+      onLogout,
+      onManualSync,
+    }) {
+      const [copied, setCopied] = useState(false);
+      if (!open) return null;
+
+      const uid = cloudUser?.uid || "local-preview-yuting";
+
+      const handleCopyUid = () => {
+        navigator.clipboard?.writeText(uid);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cloud className="h-4 w-4 text-sky-500" />
+                <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
+                  帳號登入與雲端資料庫
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 text-xs dark:border-zinc-800 dark:bg-zinc-950/70">
+              <div className="flex items-center justify-between">
+                <span className="text-zinc-500 dark:text-zinc-400">目前連線狀態</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {syncStatus}
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">使用者識別碼</span>
+                <button
+                  type="button"
+                  onClick={handleCopyUid}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 font-mono text-[11px] text-zinc-700 shadow-2xs dark:bg-zinc-900 dark:text-zinc-300"
+                >
+                  <span className="max-w-[160px] truncate">{uid}</span>
+                  <Copy className="h-3 w-3" />
+                  {copied && <span className="text-emerald-600">已複製</span>}
+                </button>
+              </div>
+              {lastSyncedAt && (
+                <div className="mt-2 text-[11px] text-zinc-400">
+                  最後同步時間：{lastSyncedAt}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {auth ? (
+                cloudUser && !cloudUser.isAnonymous ? (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    登出 Google 帳號
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onGoogleLogin}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    使用 Google 帳號登入並跨裝置同步
+                  </button>
+                )
+              ) : (
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  目前以瀏覽器本地儲存自動保存所有學習資料；部署後若填入 Firebase 設定即可啟用跨裝置 Google 雲端同步。
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onManualSync}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                立即備份目前進度
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 9. 智慧學習紀錄分析與日曆規劃視圖
+     * ========================================================================== */
+    function SmartStudyRecordPanel({
+      tasks,
+      goals,
+      selectedSubject,
+      onSaveSummaryAsNote,
+    }) {
+      const relevantTasks =
+        selectedSubject === "all"
+          ? tasks
+          : tasks.filter((t) => t.subjectKey === selectedSubject);
+      const relevantGoals =
+        selectedSubject === "all"
+          ? goals
+          : goals.filter((g) => g.subjectKey === selectedSubject);
+
+      const doneCount = relevantTasks.filter((t) => t.completed).length;
+      const pendingTasks = relevantTasks.filter((t) => !t.completed);
+      const avgGoal = relevantGoals.length
+        ? Math.round(
+            relevantGoals.reduce((acc, g) => acc + g.progress, 0) /
+              relevantGoals.length
+          )
+        : 0;
+
+      const nextTask = pendingTasks[0];
+
+      return (
+        <div className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-white">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              智慧學習進度摘要
+            </span>
+            <span className="tabular-nums text-zinc-500">
+              平均達成率 {avgGoal}%
+            </span>
+          </div>
+          <p className="leading-relaxed text-zinc-600 dark:text-zinc-300">
+            目前已完成 <strong>{doneCount}</strong> 項任務，尚有{" "}
+            <strong>{pendingTasks.length}</strong> 項待推進。
+            {nextTask
+              ? `建議優先處理「${nextTask.title}」（截止 ${nextTask.dueDate}）。`
+              : "所有排定任務皆已完成，表現非常穩定！"}
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              onSaveSummaryAsNote({
+                title: `${TODAY_STR} 智慧學習進度紀錄`,
+                subjectKey:
+                  selectedSubject === "all" ? "render3d" : selectedSubject,
+                date: TODAY_STR,
+                tags: ["學習紀錄", "自動彙整"],
+                content: `## ${TODAY_STR} 學習進度總結\n\n- **平均目標達成率**：${avgGoal}%\n- **已完成任務數**：${doneCount} 項\n- **下一步重點**：${
+                  nextTask ? nextTask.title : "持續保持複習節奏"
+                }`,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            <FileText className="h-3 w-3" />
+            一鍵存為 Markdown 學習筆記
+          </button>
+        </div>
+      );
+    }
+
+    function CalendarPlannerView({
+      tasks,
+      weeklySchedule,
+      onToggleSchedule,
+      onAddSchedule,
+      onDeleteSchedule,
+    }) {
+      const [selectedDay, setSelectedDay] = useState(8);
+      const [newWeekday, setNewWeekday] = useState("週二");
+      const [newTime, setNewTime] = useState("20:00 - 21:30");
+      const [newTitle, setNewTitle] = useState("");
+      const [newSubject, setNewSubject] = useState("render3d");
+
+      const daysInDec2026 = Array.from({ length: 31 }, (_, i) => i + 1);
+      const selectedDateStr = `2026-12-${String(selectedDay).padStart(2, "0")}`;
+      const dayTasks = tasks.filter((t) => t.dueDate === selectedDateStr);
+
+      const handleCreate = (e) => {
+        e.preventDefault();
+        if (!newTitle.trim()) return;
+        onAddSchedule({
+          weekday: newWeekday,
+          time: newTime,
+          title: newTitle.trim(),
+          subjectKey: newSubject,
+        });
+        setNewTitle("");
+      };
+
+      return (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <SurfaceCard className="p-5 lg:col-span-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                2026 年 12 月作業節點
+              </h3>
+              <span className="text-xs text-zinc-500">點擊日期檢視截止作業</span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-zinc-400">
+              {["一", "二", "三", "四", "五", "六", "日"].map((d) => (
+                <div key={d} className="py-1">
+                  {d}
+                </div>
+              ))}
+              <div />
+              {daysInDec2026.map((day) => {
+                const dStr = `2026-12-${String(day).padStart(2, "0")}`;
+                const matched = tasks.filter((t) => t.dueDate === dStr);
+                const isSelected = day === selectedDay;
+                const isToday = dStr === TODAY_STR;
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => setSelectedDay(day)}
+                    className={`flex flex-col items-center justify-center rounded-xl py-2 text-xs tabular-nums transition ${
+                      isSelected
+                        ? "bg-zinc-900 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                        : isToday
+                        ? "border border-zinc-300 font-semibold text-zinc-900 dark:border-zinc-700 dark:text-white"
+                        : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    <span>{day}</span>
+                    <div className="mt-1 flex h-1.5 gap-0.5">
+                      {matched.map((m) => (
+                        <span
+                          key={m.id}
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            SUBJECT_PALETTE[m.subjectKey]?.dot || "bg-zinc-400"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 border-t border-zinc-200/80 pt-4 dark:border-zinc-800">
+              <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                {selectedDateStr} 截止項目（{dayTasks.length}）
+              </div>
+              {dayTasks.length === 0 ? (
+                <p className="mt-2 text-xs text-zinc-400">當日無截止作業</p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {dayTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-950"
+                    >
+                      <span className="truncate font-medium">{t.title}</span>
+                      <SubjectTag subjectKey={t.subjectKey} size="xs" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </SurfaceCard>
+
+          <SurfaceCard className="p-5 lg:col-span-7">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              週間學習時段規劃
+            </h3>
+
+            <form
+              onSubmit={handleCreate}
+              className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+            >
+              <select
+                value={newWeekday}
+                onChange={(e) => setNewWeekday(e.target.value)}
+                className="rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                {["週一", "週二", "週三", "週四", "週五", "週六", "週日"].map(
+                  (w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  )
+                )}
+              </select>
+              <input
+                type="text"
+                value={newTime}
+                onChange={(e) => setNewTime(e.target.value)}
+                className="w-28 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs tabular-nums dark:border-zinc-800 dark:bg-zinc-900"
+              />
+              <select
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                className="rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                {SUBJECT_ORDER.map((k) => (
+                  <option key={k} value={k}>
+                    {SUBJECT_PALETTE[k].name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="輸入排程內容..."
+                className="min-w-[140px] flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                加入排程
+              </button>
+            </form>
+
+            <div className="mt-4 space-y-2">
+              {weeklySchedule.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200/70 px-3.5 py-2.5 text-xs dark:border-zinc-800"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSchedule(item.id)}
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        item.done
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-zinc-300 dark:border-zinc-700"
+                      }`}
+                    >
+                      {item.done && <Check className="h-3 w-3" />}
+                    </button>
+                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                      {item.weekday}
+                    </span>
+                    <span className="tabular-nums text-zinc-400">{item.time}</span>
+                    <span
+                      className={`truncate font-medium ${
+                        item.done ? "line-through opacity-50" : ""
+                      }`}
+                    >
+                      {item.title}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <SubjectTag subjectKey={item.subjectKey} size="xs" />
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSchedule(item.id)}
+                      className="text-zinc-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </SurfaceCard>
+        </div>
+      );
+    }
+
+    /* ============================================================================
+     * 10. 主應用程式 (App)
+     * ========================================================================== */
+    function LearningDashboardApp() {
+      const { resolvedTheme } = useTheme();
+      const [activePage, setActivePage] = useState("home");
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+      const [selectedSubject, setSelectedSubject] = useState("all");
+
+      const [userProfile, setUserProfile] = useState(INITIAL_USER_PROFILE);
+      const [goals, setGoals] = useState(INITIAL_GOALS);
+      const [tasks, setTasks] = useState(INITIAL_TASKS);
+      const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
+      const [notes, setNotes] = useState(INITIAL_NOTES);
+      const [weeklySchedule, setWeeklySchedule] = useState(INITIAL_WEEKLY_SCHEDULE);
+
+      // 統計與蕃茄鐘狀態
+      const [extraStudyMinutesToday, setExtraStudyMinutesToday] = useState(0);
+      const [completedRoundsToday, setCompletedRoundsToday] = useState(4);
+      const [focusedTaskId, setFocusedTaskId] = useState("t-2");
+
+      // 圖表與紀錄分頁
+      const [chartRange, setChartRange] = useState("week");
+      const [chartMetric, setChartMetric] = useState("hours");
+      const [recordTab, setRecordTab] = useState("activities");
+
+      // 任務篩選與拖曳排序
+      const [statusFilter, setStatusFilter] = useState("all");
+      const [dateFilter, setDateFilter] = useState("all");
+      const [quickTaskTitle, setQuickTaskTitle] = useState("");
+      const [draggedTaskId, setDraggedTaskId] = useState(null);
+
+      // 彈窗狀態
+      const [taskModalOpen, setTaskModalOpen] = useState(false);
+      const [editingTask, setEditingTask] = useState(null);
+      const [noteModalOpen, setNoteModalOpen] = useState(false);
+      const [selectedNoteId, setSelectedNoteId] = useState(null);
+      const [authModalOpen, setAuthModalOpen] = useState(false);
+
+      // 提示訊息與雲端狀態
+      const [toastInfo, setToastInfo] = useState(null);
+      const [cloudUser, setCloudUser] = useState(null);
+      const [syncStatus, setSyncStatus] = useState("本地自動儲存已啟用");
+      const [lastSyncedAt, setLastSyncedAt] = useState("");
+      const [reminderBanner, setReminderBanner] = useState(false);
+
+      const showToast = useCallback((message, undoFn = null) => {
+        setToastInfo({ message, undoFn });
+      }, []);
+
+      useEffect(() => {
+        if (!toastInfo) return;
+        const t = window.setTimeout(() => setToastInfo(null), 4000);
+        return () => window.clearTimeout(t);
+      }, [toastInfo]);
+
+      // 快捷鍵 Cmd/Ctrl + K 開啟筆記搜尋
+      useEffect(() => {
+        const handler = (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+            e.preventDefault();
+            setNoteModalOpen(true);
+          }
+        };
+        window.addEventListener("keydown", handler);
+        return () => window.removeEventListener("keydown", handler);
+      }, []);
+
+      // 本地儲存載入與同步
+      useEffect(() => {
+        try {
+          const saved = window.localStorage.getItem("study-atelier-data-v1");
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.userProfile) setUserProfile(parsed.userProfile);
+            if (parsed.goals) setGoals(parsed.goals);
+            if (parsed.tasks) setTasks(parsed.tasks);
+            if (parsed.notes) setNotes(parsed.notes);
+            if (parsed.weeklySchedule) setWeeklySchedule(parsed.weeklySchedule);
+          }
+        } catch {}
+      }, []);
+
+      useEffect(() => {
+        try {
+          window.localStorage.setItem(
+            "study-atelier-data-v1",
+            JSON.stringify({
+              userProfile,
+              goals,
+              tasks,
+              notes,
+              weeklySchedule,
+            })
+          );
+        } catch {}
+      }, [userProfile, goals, tasks, notes, weeklySchedule]);
+
+      // Firebase 驗證監聽（僅在設定存在時啟用）
+      useEffect(() => {
+        if (!auth) return;
+        const unsub = onAuthStateChanged(auth, (u) => {
+          setCloudUser(u);
+          if (u) setSyncStatus("Firebase 雲端即時同步中");
+        });
+        return () => unsub();
+      }, []);
+
+      const handleGoogleLogin = async () => {
+        if (!auth) return;
+        try {
+          const provider = new GoogleAuthProvider();
+          await signInWithPopup(auth, provider);
+          showToast("已成功登入 Google 帳號並啟用雲端同步");
+        } catch (err) {
+          showToast("登入未完成，請繼續使用本地工作區");
+        }
+      };
+
+      const handleLogout = async () => {
+        if (!auth) return;
+        await signOut(auth);
+        setSyncStatus("已登出雲端帳號");
+        showToast("已登出 Google 帳號");
+      };
+
+      const handleManualSync = async () => {
+        const nowStr = new Date().toLocaleTimeString("zh-TW", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        setLastSyncedAt(nowStr);
+        if (db && cloudUser) {
+          try {
+            await setDoc(
+              doc(db, "artifacts", appId, "users", cloudUser.uid, "state", "main"),
+              { userProfile, goals, tasks, notes, updatedAt: nowStr },
+              { merge: true }
+            );
+          } catch {}
+        }
+        showToast(`學習進度已備份（${nowStr}）`);
+      };
+
+      // 任務操作
+      const toggleTask = (id) => {
+        setTasks((prev) =>
+          prev.map((t) => {
+            if (t.id !== id) return t;
+            const nextCompleted = !t.completed;
+            if (nextCompleted) {
+              setActivities((acts) => [
+                {
+                  id: `act-${Date.now()}`,
+                  time: "剛剛",
+                  title: `完成任務「${t.title}」`,
+                  subjectKey: t.subjectKey,
+                },
+                ...acts,
+              ]);
+            }
+            return { ...t, completed: nextCompleted };
+          })
+        );
+      };
+
+      const handleSaveTask = (payload) => {
+        if (editingTask) {
+          setTasks((prev) =>
+            prev.map((t) => (t.id === editingTask.id ? { ...t, ...payload } : t))
+          );
+          showToast("任務已更新");
+        } else {
+          const newTask = {
+            id: `t-${Date.now()}`,
+            ...payload,
+          };
+          setTasks((prev) => [newTask, ...prev]);
+          showToast("已新增學習任務");
+        }
+        setEditingTask(null);
+      };
+
+      const handleQuickAddTask = (e) => {
+        e.preventDefault();
+        if (!quickTaskTitle.trim()) return;
+        const subjectKey =
+          selectedSubject === "all" ? "render3d" : selectedSubject;
+        setTasks((prev) => [
+          {
+            id: `t-${Date.now()}`,
+            title: quickTaskTitle.trim(),
+            subjectKey,
+            dueDate: TODAY_STR,
+            priority: "medium",
+            completed: false,
+          },
+          ...prev,
+        ]);
+        setQuickTaskTitle("");
+        showToast("已快速新增任務");
+      };
+
+      const handleDeleteTask = (task) => {
+        const snapshot = [...tasks];
+        setTasks((prev) => prev.filter((t) => t.id !== task.id));
+        showToast(`已刪除「${task.title}」`, () => setTasks(snapshot));
+      };
+
+      const handleDropTask = (targetId) => {
+        if (!draggedTaskId || draggedTaskId === targetId) return;
+        setTasks((prev) => {
+          const list = [...prev];
+          const fromIdx = list.findIndex((t) => t.id === draggedTaskId);
+          const toIdx = list.findIndex((t) => t.id === targetId);
+          if (fromIdx === -1 || toIdx === -1) return prev;
+          const [moved] = list.splice(fromIdx, 1);
+          list.splice(toIdx, 0, moved);
+          return list;
+        });
+        setDraggedTaskId(null);
+      };
+
+      const handleAdvanceGoal = (goalId) => {
+        setGoals((prev) =>
+          prev.map((g) => {
+            if (g.id !== goalId) return g;
+            const nextProgress = g.progress >= 100 ? 100 : Math.min(100, g.progress + 10);
+            return {
+              ...g,
+              progress: nextProgress,
+              completed: nextProgress === 100,
+              dueLabel:
+                nextProgress === 100
+                  ? "已完成目標"
+                  : `進度 ${nextProgress}% · 持續推進中`,
+            };
+          })
+        );
+      };
+
+      const handleCompleteFocusRound = (task) => {
+        setExtraStudyMinutesToday((m) => m + 25);
+        setCompletedRoundsToday((r) => r + 1);
+        setActivities((prev) => [
+          {
+            id: `act-${Date.now()}`,
+            time: "剛剛",
+            title: task
+              ? `完成 25 分鐘專注：「${task.title}」`
+              : "完成 1 輪 25 分鐘蕃茄鐘專注",
+            subjectKey: task ? task.subjectKey : "render3d",
+          },
+          ...prev,
+        ]);
+        showToast("完成一輪 25 分鐘專注，已計入今日學習時數！");
+      };
+
+      // 計算篩選後的任務與統計數據
+      const filteredTasks = useMemo(() => {
+        return tasks.filter((t) => {
+          if (selectedSubject !== "all" && t.subjectKey !== selectedSubject)
+            return false;
+          if (statusFilter === "pending" && t.completed) return false;
+          if (statusFilter === "completed" && !t.completed) return false;
+          if (dateFilter === "today" && t.dueDate !== TODAY_STR) return false;
+          if (dateFilter === "overdue" && !(t.dueDate < TODAY_STR && !t.completed))
+            return false;
+          return true;
+        });
+      }, [tasks, selectedSubject, statusFilter, dateFilter]);
+
+      const taskCompletionRate = useMemo(() => {
+        const pool =
+          selectedSubject === "all"
+            ? tasks
+            : tasks.filter((t) => t.subjectKey === selectedSubject);
+        if (!pool.length) return 0;
+        const done = pool.filter((t) => t.completed).length;
+        return Math.round((done / pool.length) * 100);
+      }, [tasks, selectedSubject]);
+
+      const chartData = useMemo(() => {
+        const source =
+          chartRange === "week" ? WEEKLY_STUDY_DATA : MONTHLY_STUDY_DATA;
+        return source.map((entry) => {
+          let val = 0;
+          if (selectedSubject === "all") {
+            SUBJECT_ORDER.forEach((k) => {
+              val += entry.bySubject[k]?.[chartMetric] || 0;
+            });
+          } else {
+            val = entry.bySubject[selectedSubject]?.[chartMetric] || 0;
+          }
+          if (entry.isToday && chartMetric === "hours") {
+            val += Number((extraStudyMinutesToday / 60).toFixed(2));
+          }
+          return {
+            name: chartRange === "week" ? entry.day : entry.label,
+            value: Number(val.toFixed(1)),
+            isToday: entry.isToday,
+          };
+        });
+      }, [chartRange, chartMetric, selectedSubject, extraStudyMinutesToday]);
+
+      const todayHours = useMemo(() => {
+        const todayItem = WEEKLY_STUDY_DATA.find((d) => d.isToday);
+        let base = 0;
+        if (todayItem) {
+          if (selectedSubject === "all") {
+            SUBJECT_ORDER.forEach((k) => {
+              base += todayItem.bySubject[k]?.hours || 0;
+            });
+          } else {
+            base = todayItem.bySubject[selectedSubject]?.hours || 0;
+          }
+        }
+        return Number((base + extraStudyMinutesToday / 60).toFixed(1));
+      }, [selectedSubject, extraStudyMinutesToday]);
+
+      const currentNav =
+        NAV_ITEMS.find((n) => n.id === activePage) || NAV_ITEMS[0];
+      const focusedTask = tasks.find((t) => t.id === focusedTaskId) || null;
+      const activeSubjectColor =
+        selectedSubject === "all"
+          ? resolvedTheme === "dark"
+            ? "#f4f4f5"
+            : "#18181b"
+          : SUBJECT_PALETTE[selectedSubject].hex;
+
+      return (
+        <div className="min-h-screen bg-zinc-50 text-zinc-900 transition-colors dark:bg-zinc-950 dark:text-zinc-100">
+          {/* 頂部微光環境背景 */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-pink-100/35 via-sky-100/20 to-transparent dark:from-pink-950/15 dark:via-sky-950/10" />
+
+          <div className="relative mx-auto flex max-w-[1440px]">
+            {/* 桌機左側 Sidebar */}
+            <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between border-r border-zinc-200/80 bg-white/80 p-4 backdrop-blur-md lg:flex dark:border-zinc-800/80 dark:bg-zinc-900/75">
+              <div>
+                <div className="flex items-center gap-2.5 px-2 py-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-xs font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
+                    SA
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold tracking-tight">
+                      Study Atelier
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      個人學習管理系統
+                    </div>
+                  </div>
+                </div>
+
+                <nav className="mt-5 space-y-1">
+                  {NAV_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const active = activePage === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActivePage(item.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium transition ${
+                          active
+                            ? "bg-zinc-900 text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-900"
+                            : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-white"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="mt-6 border-t border-zinc-200/70 pt-4 dark:border-zinc-800">
+                  <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    科目篩選視角
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubject("all")}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
+                        selectedSubject === "all"
+                          ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white"
+                          : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-zinc-800/50"
+                      }`}
+                    >
+                      <span>全部科目</span>
+                      <span className="tabular-nums text-[11px] text-zinc-400">
+                        {tasks.filter((t) => !t.completed).length}
+                      </span>
+                    </button>
+                    {SUBJECT_ORDER.map((k) => {
+                      const meta = SUBJECT_PALETTE[k];
+                      const active = selectedSubject === k;
+                      const pending = tasks.filter(
+                        (t) => t.subjectKey === k && !t.completed
+                      ).length;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setSelectedSubject(k)}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition ${
+                            active
+                              ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white"
+                              : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-zinc-800/50"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`}
+                            />
+                            <span className="truncate">{meta.name}</span>
+                          </span>
+                          <span className="tabular-nums text-[11px] text-zinc-400">
+                            {pending}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/90 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/70">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                    今日學習目標
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    {todayHours} / {userProfile.dailyGoalHours}h
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                  <div
+                    className="h-full rounded-full bg-zinc-900 transition-all duration-500 dark:bg-zinc-100"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round((todayHours / userProfile.dailyGoalHours) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </aside>
+
+            {/* 手機版抽屜導覽 */}
+            {mobileMenuOpen && (
+              <div className="fixed inset-0 z-50 flex lg:hidden">
+                <div
+                  className="fixed inset-0 bg-zinc-950/40 backdrop-blur-xs"
+                  onClick={() => setMobileMenuOpen(false)}
+                />
+                <div className="relative z-10 flex w-64 flex-col justify-between bg-white p-4 dark:bg-zinc-900">
+                  <div>
+                    <div className="flex items-center justify-between px-2 py-1">
+                      <span className="text-sm font-semibold">Study Atelier</span>
+                      <button
+                        type="button"
+                        onClick={() => setMobileMenuOpen(false)}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <nav className="mt-4 space-y-1">
+                      {NAV_ITEMS.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setActivePage(item.id);
+                              setMobileMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium ${
+                              activePage === item.id
+                                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                                : "text-zinc-600 dark:text-zinc-400"
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" />
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 右側主工作區 */}
+            <div className="min-w-0 flex-1">
+              {/* 黏性頂部工具列 */}
+              <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-md sm:px-6 dark:border-zinc-800/80 dark:bg-zinc-950/80">
+                <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(true)}
+                    className="rounded-xl border border-zinc-200 p-2 lg:hidden dark:border-zinc-800"
+                  >
+                    <Menu className="h-4 w-4" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h1 className="truncate text-base font-semibold tracking-tight">
+                        {currentNav.title}
+                      </h1>
+                      {selectedSubject !== "all" && (
+                        <SubjectTag subjectKey={selectedSubject} size="xs" />
+                      )}
+                    </div>
+                    <p className="hidden truncate text-xs text-zinc-500 sm:block dark:text-zinc-400">
+                      {currentNav.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setNoteModalOpen(true)}
+                    className="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-3 py-2 text-xs text-zinc-500 transition hover:bg-zinc-100 sm:w-56 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  >
+                    <Search className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden truncate sm:inline">
+                      搜尋筆記標題與內容...
+                    </span>
+                    <kbd className="ml-auto hidden rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 shadow-2xs sm:inline dark:bg-zinc-800">
+                      ⌘K
+                    </kbd>
+                  </button>
+
+                  <ThemeToggle />
+
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalOpen(true)}
+                    className="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs font-medium transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+                  >
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-pink-500/15 text-[11px] font-semibold text-pink-600 dark:text-pink-300">
+                      {userProfile.initials}
+                    </span>
+                    <span className="hidden sm:inline">{userProfile.name}</span>
+                  </button>
+                </div>
+              </header>
+
+              {/* 提醒通知橫幅 */}
+              {reminderBanner && (
+                <div className="mx-4 mt-4 flex items-center justify-between rounded-2xl border border-amber-200/90 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 sm:mx-6 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                  <div className="flex items-center gap-2">
+                    <BellRing className="h-4 w-4 text-amber-600 dark:text-amber-300" />
+                    <span>{userProfile.reminderMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReminderBanner(false)}
+                    className="rounded-lg p-1 hover:bg-amber-200/50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* 行動端四色科目快切列 */}
+              <div className="flex items-center gap-1.5 overflow-x-auto px-4 pt-4 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubject("all")}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${
+                    selectedSubject === "all"
+                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      : "bg-white text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300"
+                  }`}
+                >
+                  全部科目
+                </button>
+                {SUBJECT_ORDER.map((k) => {
+                  const m = SUBJECT_PALETTE[k];
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSelectedSubject(k)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+                        selectedSubject === k
+                          ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                          : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
+                      {m.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 主要頁面內容區 */}
+              <main className="space-y-6 p-4 sm:p-6">
+                {activePage === "home" && (
+                  <>
+                    {/* 個人問候與學習檔案列 */}
+                    <SurfaceCard className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                      <div className="flex items-center gap-3.5">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-pink-500/15 via-amber-400/15 to-sky-500/15 text-sm font-bold text-zinc-900 dark:text-white">
+                          {userProfile.initials}
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base font-semibold">
+                              嗨，{userProfile.name}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                              <GraduationCap className="h-3 w-3" />
+                              {userProfile.role}
+                            </span>
+                            <span className="rounded-full bg-pink-50 px-2.5 py-0.5 text-[11px] font-medium text-pink-700 dark:bg-pink-500/15 dark:text-pink-300">
+                              {userProfile.semester}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                            {userProfile.bio}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActivePage("calendar")}
+                          className="rounded-xl border border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        >
+                          週間規劃
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTask(null);
+                            setTaskModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          新增任務
+                        </button>
+                      </div>
+                    </SurfaceCard>
+
+                    {/* 第一層：4 張 KPI 統計摘要卡片 */}
+                    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                      <SurfaceCard className="p-4 sm:p-5">
+                        <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                          <span>今日專注時長</span>
+                          <Clock className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                            {todayHours}h
+                          </span>
+                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                            目標 {userProfile.dailyGoalHours}h
+                          </span>
+                        </div>
+                      </SurfaceCard>
+
+                      <SurfaceCard className="p-4 sm:p-5">
+                        <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                          <span>任務完成比例</span>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                            {taskCompletionRate}%
+                          </span>
+                          <span className="text-[11px] text-zinc-400">
+                            {tasks.filter((t) => t.completed).length}/{tasks.length} 項
+                          </span>
+                        </div>
+                      </SurfaceCard>
+
+                      <SurfaceCard className="p-4 sm:p-5">
+                        <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                          <span>今日蕃茄鐘</span>
+                          <Timer className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                            {completedRoundsToday} 輪
+                          </span>
+                          <span className="text-[11px] text-zinc-400">
+                            共 {completedRoundsToday * 25} 分鐘
+                          </span>
+                        </div>
+                      </SurfaceCard>
+
+                      <SurfaceCard className="p-4 sm:p-5">
+                        <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                          <span>連續學習紀錄</span>
+                          <Flame className="h-3.5 w-3.5 text-amber-500" />
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-2">
+                          <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                            {userProfile.streakDays} 天
+                          </span>
+                          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                            穩定推進中
+                          </span>
+                        </div>
+                      </SurfaceCard>
+                    </div>
+
+                    {/* 第二層：核心雙欄工作區 (7 : 5) */}
+                    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                      {/* 左主欄 (7 欄) */}
+                      <div className="space-y-6 xl:col-span-7">
+                        {/* 學習紀錄圖表（週 / 月趨勢） */}
+                        <SurfaceCard className="p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h2 className="text-sm font-semibold">
+                                學習投入趨勢統計
+                              </h2>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                支援週／月區間與專注時數／完成任務雙維度檢視
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <div className="flex rounded-xl bg-zinc-100 p-0.5 text-[11px] font-medium dark:bg-zinc-800">
+                                {[
+                                  { id: "week", label: "本週" },
+                                  { id: "month", label: "12月" },
+                                ].map((r) => (
+                                  <button
+                                    key={r.id}
+                                    type="button"
+                                    onClick={() => setChartRange(r.id)}
+                                    className={`rounded-lg px-2.5 py-1 transition ${
+                                      chartRange === r.id
+                                        ? "bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-white"
+                                        : "text-zinc-500"
+                                    }`}
+                                  >
+                                    {r.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex rounded-xl bg-zinc-100 p-0.5 text-[11px] font-medium dark:bg-zinc-800">
+                                {[
+                                  { id: "hours", label: "時數" },
+                                  { id: "tasks", label: "任務" },
+                                ].map((m) => (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    onClick={() => setChartMetric(m.id)}
+                                    className={`rounded-lg px-2.5 py-1 transition ${
+                                      chartMetric === m.id
+                                        ? "bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-white"
+                                        : "text-zinc-500"
+                                    }`}
+                                  >
+                                    {m.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 h-52 w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={chartData}>
+                                <XAxis
+                                  dataKey="name"
+                                  axisLine={false}
+                                  tickLine={false}
+                                  tick={{ fontSize: 11, fill: "#71717a" }}
+                                />
+                                <YAxis
+                                  axisLine={false}
+                                  tickLine={false}
+                                  width={28}
+                                  tick={{ fontSize: 11, fill: "#71717a" }}
+                                />
+                                <Tooltip
+                                  cursor={{ fill: "rgba(161,161,170,0.08)" }}
+                                  content={<CustomBarTooltip metric={chartMetric} />}
+                                />
+                                {chartMetric === "hours" && (
+                                  <ReferenceLine
+                                    y={userProfile.dailyGoalHours}
+                                    stroke="#a1a1aa"
+                                    strokeDasharray="3 3"
+                                  />
+                                )}
+                                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                                  {chartData.map((entry, index) => (
+                                    <Cell
+                                      key={index}
+                                      fill={activeSubjectColor}
+                                      fillOpacity={entry.isToday ? 1 : 0.45}
+                                    />
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </SurfaceCard>
+
+                        {/* 學習目標摘要（四科環形進度小卡） */}
+                        <SurfaceCard className="p-5">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h2 className="text-sm font-semibold">
+                                四科作業目標與進度視覺化
+                              </h2>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                點擊「+10%」即時推進該科作業進度
+                              </p>
+                            </div>
+                            <Award className="h-4 w-4 text-zinc-400" />
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {goals
+                              .filter(
+                                (g) =>
+                                  selectedSubject === "all" ||
+                                  g.subjectKey === selectedSubject
+                              )
+                              .map((goal) => (
+                                <div
+                                  key={goal.id}
+                                  className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200/75 bg-zinc-50/60 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/50"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <SubjectTag
+                                      subjectKey={goal.subjectKey}
+                                      size="xs"
+                                    />
+                                    <div className="mt-1.5 truncate text-xs font-semibold text-zinc-900 dark:text-white">
+                                      {goal.title}
+                                    </div>
+                                    <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                      {goal.dueLabel}
+                                    </div>
+                                    {!goal.completed && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAdvanceGoal(goal.id)}
+                                        className="mt-2 inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                        推進 10%
+                                      </button>
+                                    )}
+                                  </div>
+                                  <RadialRing
+                                    progress={goal.progress}
+                                    subjectKey={goal.subjectKey}
+                                  />
+                                </div>
+                              ))}
+                          </div>
+                        </SurfaceCard>
+
+                        {/* 學習紀錄 / 近期課程 / 筆記 / 智慧總結 */}
+                        <SurfaceCard className="p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-sm font-semibold">
+                              學習紀錄與近期課程
+                            </h2>
+                            <div className="flex rounded-xl bg-zinc-100 p-0.5 text-[11px] font-medium dark:bg-zinc-800">
+                              {[
+                                { id: "activities", label: "動態" },
+                                { id: "courses", label: "課程" },
+                                { id: "notes", label: "筆記" },
+                                { id: "summary", label: "總結" },
+                              ].map((tab) => (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() => setRecordTab(tab.id)}
+                                  className={`rounded-lg px-2.5 py-1 transition ${
+                                    recordTab === tab.id
+                                      ? "bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-white"
+                                      : "text-zinc-500"
+                                  }`}
+                                >
+                                  {tab.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="mt-4">
+                            {recordTab === "activities" && (
+                              <ol className="space-y-2.5">
+                                {activities
+                                  .filter(
+                                    (a) =>
+                                      selectedSubject === "all" ||
+                                      a.subjectKey === selectedSubject
+                                  )
+                                  .slice(0, 4)
+                                  .map((act) => (
+                                    <li
+                                      key={act.id}
+                                      className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/80 px-3.5 py-2.5 text-xs dark:bg-zinc-950/60"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="truncate font-medium">
+                                          {act.title}
+                                        </div>
+                                        <div className="mt-0.5 text-[11px] text-zinc-400">
+                                          {act.time}
+                                        </div>
+                                      </div>
+                                      <SubjectTag
+                                        subjectKey={act.subjectKey}
+                                        size="xs"
+                                      />
+                                    </li>
+                                  ))}
+                              </ol>
+                            )}
+
+                            {recordTab === "courses" && (
+                              <div className="space-y-2.5">
+                                {INITIAL_COURSES.filter(
+                                  (c) =>
+                                    selectedSubject === "all" ||
+                                    c.subjectKey === selectedSubject
+                                ).map((course) => (
+                                  <div
+                                    key={course.id}
+                                    className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/80 px-3.5 py-2.5 text-xs dark:bg-zinc-950/60"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="truncate font-semibold">
+                                        {course.title}
+                                      </div>
+                                      <div className="mt-0.5 text-[11px] text-zinc-500">
+                                        {course.meta}
+                                      </div>
+                                    </div>
+                                    <SubjectTag
+                                      subjectKey={course.subjectKey}
+                                      size="xs"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {recordTab === "notes" && (
+                              <div className="space-y-2">
+                                {notes
+                                  .filter(
+                                    (n) =>
+                                      selectedSubject === "all" ||
+                                      n.subjectKey === selectedSubject
+                                  )
+                                  .slice(0, 3)
+                                  .map((note) => (
+                                    <button
+                                      key={note.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedNoteId(note.id);
+                                        setNoteModalOpen(true);
+                                      }}
+                                      className="flex w-full items-center justify-between gap-3 rounded-xl bg-zinc-50/80 px-3.5 py-2.5 text-left text-xs transition hover:bg-zinc-100 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="truncate font-semibold">
+                                          {note.title}
+                                        </div>
+                                        <div className="mt-0.5 truncate text-[11px] text-zinc-500">
+                                          {buildNoteExcerpt(note.content)}
+                                        </div>
+                                      </div>
+                                      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+                                    </button>
+                                  ))}
+                              </div>
+                            )}
+
+                            {recordTab === "summary" && (
+                              <SmartStudyRecordPanel
+                                tasks={tasks}
+                                goals={goals}
+                                selectedSubject={selectedSubject}
+                                onSaveSummaryAsNote={(newNote) => {
+                                  const created = {
+                                    id: `n-${Date.now()}`,
+                                    ...newNote,
+                                  };
+                                  setNotes((prev) => [created, ...prev]);
+                                  showToast("已將智慧學習紀錄存為 Markdown 筆記！");
+                                }}
+                              />
+                            )}
+                          </div>
+                        </SurfaceCard>
+                      </div>
+
+                      {/* 右副欄 (5 欄)：蕃茄鐘 + 目標任務清單 */}
+                      <div className="space-y-6 xl:col-span-5">
+                        <PomodoroTimerCard
+                          focusedTask={focusedTask}
+                          onClearFocusTask={() => setFocusedTaskId(null)}
+                          onCompleteFocusRound={handleCompleteFocusRound}
+                          completedRoundsToday={completedRoundsToday}
+                          dailyTargetRounds={userProfile.dailyPomodoroTarget}
+                        />
+
+                        {/* 目標任務清單（拖曳排序 + CRUD + 篩選） */}
+                        <SurfaceCard className="p-5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <h2 className="text-sm font-semibold">
+                                目標任務清單
+                              </h2>
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                拖曳左側把手可調整順序 · 完成率 {taskCompletionRate}%
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTask(null);
+                                setTaskModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              新增
+                            </button>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            {[
+                              { id: "all", label: "全部" },
+                              { id: "pending", label: "未完成" },
+                              { id: "completed", label: "已完成" },
+                            ].map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => setStatusFilter(st.id)}
+                                className={`rounded-lg px-2.5 py-1 font-medium ${
+                                  statusFilter === st.id
+                                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                                    : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                                }`}
+                              >
+                                {st.label}
+                              </button>
+                            ))}
+
+                            <select
+                              value={dateFilter}
+                              onChange={(e) => setDateFilter(e.target.value)}
+                              className="ml-auto rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] text-zinc-600 outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                            >
+                              <option value="all">全部日期</option>
+                              <option value="today">今日到期</option>
+                              <option value="overdue">已逾期</option>
+                            </select>
+                          </div>
+
+                          <div className="mt-3 space-y-2">
+                            {filteredTasks.length === 0 ? (
+                              <div className="rounded-2xl border border-dashed border-zinc-200 py-8 text-center text-xs text-zinc-400 dark:border-zinc-800">
+                                目前篩選條件下沒有任務
+                              </div>
+                            ) : (
+                              filteredTasks.map((task) => {
+                                const dueMeta = getDueDateMeta(
+                                  task.dueDate,
+                                  task.completed
+                                );
+                                const priMeta =
+                                  PRIORITY_META[task.priority] ||
+                                  PRIORITY_META.medium;
+                                return (
+                                  <div
+                                    key={task.id}
+                                    draggable
+                                    onDragStart={() => setDraggedTaskId(task.id)}
+                                    onDragOver={(e) => e.preventDefault()}
+                                    onDrop={() => handleDropTask(task.id)}
+                                    className="group flex items-start gap-2 rounded-2xl border border-zinc-200/75 bg-zinc-50/60 p-3 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/50"
+                                  >
+                                    <GripVertical className="mt-0.5 h-4 w-4 shrink-0 cursor-grab text-zinc-300 dark:text-zinc-700" />
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleTask(task.id)}
+                                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                                        task.completed
+                                          ? "border-emerald-500 bg-emerald-500 text-white"
+                                          : "border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+                                      }`}
+                                    >
+                                      {task.completed && (
+                                        <Check className="h-3 w-3" />
+                                      )}
+                                    </button>
+
+                                    <div className="min-w-0 flex-1">
+                                      <div
+                                        className={`text-xs font-medium leading-snug ${
+                                          task.completed
+                                            ? "line-through text-zinc-400"
+                                            : "text-zinc-900 dark:text-zinc-100"
+                                        }`}
+                                      >
+                                        {task.title}
+                                      </div>
+                                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                        <SubjectTag
+                                          subjectKey={task.subjectKey}
+                                          size="xs"
+                                        />
+                                        <span
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${dueMeta.cls}`}
+                                        >
+                                          {dueMeta.label}
+                                        </span>
+                                        <span
+                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${priMeta.light} ${priMeta.dark}`}
+                                        >
+                                          {priMeta.label}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex shrink-0 items-center gap-1 opacity-80 group-hover:opacity-100">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setFocusedTaskId(task.id);
+                                          showToast(
+                                            `已將「${task.title}」設為蕃茄鐘專注目標`
+                                          );
+                                        }}
+                                        title="綁定至蕃茄鐘"
+                                        className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-zinc-800"
+                                      >
+                                        <Timer className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTask(task);
+                                          setTaskModalOpen(true);
+                                        }}
+                                        title="編輯任務"
+                                        className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-zinc-800"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteTask(task)}
+                                        title="刪除任務"
+                                        className="rounded-lg p-1 text-zinc-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-500/20"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <form
+                            onSubmit={handleQuickAddTask}
+                            className="mt-3 flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+                          >
+                            <input
+                              type="text"
+                              value={quickTaskTitle}
+                              onChange={(e) => setQuickTaskTitle(e.target.value)}
+                              placeholder="輸入任務名稱按 Enter 快速新增..."
+                              className="flex-1 bg-transparent text-xs outline-none placeholder:text-zinc-400"
+                            />
+                            <button
+                              type="submit"
+                              className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 dark:text-zinc-300"
+                            >
+                              加入
+                            </button>
+                          </form>
+                        </SurfaceCard>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {activePage === "calendar" && (
+                  <CalendarPlannerView
+                    tasks={tasks}
+                    weeklySchedule={weeklySchedule}
+                    onToggleSchedule={(id) =>
+                      setWeeklySchedule((prev) =>
+                        prev.map((w) =>
+                          w.id === id ? { ...w, done: !w.done } : w
+                        )
+                      )
+                    }
+                    onAddSchedule={(item) =>
+                      setWeeklySchedule((prev) => [
+                        { id: `ws-${Date.now()}`, done: false, ...item },
+                        ...prev,
+                      ])
+                    }
+                    onDeleteSchedule={(id) =>
+                      setWeeklySchedule((prev) => prev.filter((w) => w.id !== id))
+                    }
+                  />
+                )}
+
+                {activePage === "subjects" && (
+                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    {SUBJECT_ORDER.map((k) => {
+                      const meta = SUBJECT_PALETTE[k];
+                      const subGoal = goals.find((g) => g.subjectKey === k);
+                      const subTasks = tasks.filter((t) => t.subjectKey === k);
+                      return (
+                        <SurfaceCard key={k} className="p-5">
+                          <div className="flex items-center justify-between">
+                            <SubjectTag subjectKey={k} />
+                            <span className="text-xs text-zinc-400">
+                              識別色：{meta.colorLabel}
+                            </span>
+                          </div>
+                          <h3 className="mt-3 text-base font-semibold">
+                            {subGoal?.title || meta.name}
+                          </h3>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            {subGoal?.dueLabel}
+                          </p>
+                          <div className="mt-4 flex items-center justify-between">
+                            <span className="text-xs text-zinc-500">
+                              關聯任務 {subTasks.length} 項
+                            </span>
+                            <RadialRing
+                              progress={subGoal?.progress || 0}
+                              subjectKey={k}
+                            />
+                          </div>
+                        </SurfaceCard>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activePage === "tasks" && (
+                  <SurfaceCard className="p-6">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-base font-semibold">
+                        全科目目標任務清單（共 {tasks.length} 項）
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTask(null);
+                          setTaskModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        新增任務
+                      </button>
+                    </div>
+                    <div className="mt-4 space-y-2.5">
+                      {tasks.map((task) => (
+                        <div
+                          key={task.id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 p-3.5 text-xs dark:border-zinc-800"
+                        >
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => toggleTask(task.id)}
+                              className={`flex h-4 w-4 items-center justify-center rounded border ${
+                                task.completed
+                                  ? "border-emerald-500 bg-emerald-500 text-white"
+                                  : "border-zinc-300 dark:border-zinc-700"
+                              }`}
+                            >
+                              {task.completed && <Check className="h-3 w-3" />}
+                            </button>
+                            <span
+                              className={
+                                task.completed ? "line-through opacity-50" : "font-medium"
+                              }
+                            >
+                              {task.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <SubjectTag subjectKey={task.subjectKey} size="xs" />
+                            <span className="tabular-nums text-zinc-400">
+                              {task.dueDate}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </SurfaceCard>
+                )}
+
+                {activePage === "notes" && (
+                  <SurfaceCard className="p-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-base font-semibold">
+                          Markdown 學習筆記知識庫
+                        </h3>
+                        <p className="text-xs text-zinc-500">
+                          點擊任一筆記可開啟 Markdown 雙欄即時預覽編輯器
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedNoteId(null);
+                          setNoteModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        開啟筆記編輯器
+                      </button>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {notes.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedNoteId(n.id);
+                            setNoteModalOpen(true);
+                          }}
+                          className="rounded-2xl border border-zinc-200/80 p-4 text-left transition hover:border-zinc-400 dark:border-zinc-800"
+                        >
+                          <div className="flex items-center justify-between">
+                            <SubjectTag subjectKey={n.subjectKey} size="xs" />
+                            <span className="text-[11px] tabular-nums text-zinc-400">
+                              {n.date}
+                            </span>
+                          </div>
+                          <div className="mt-2 text-sm font-semibold">
+                            {n.title}
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs text-zinc-500">
+                            {buildNoteExcerpt(n.content)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </SurfaceCard>
+                )}
+
+                {activePage === "settings" && (
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    <SurfaceCard className="p-6">
+                      <h3 className="text-base font-semibold">
+                        個人學習檔案與每日目標
+                      </h3>
+                      <div className="mt-4 space-y-4 text-xs">
+                        <div>
+                          <label className="mb-1 block font-medium text-zinc-600 dark:text-zinc-300">
+                            顯示名稱
+                          </label>
+                          <input
+                            type="text"
+                            value={userProfile.name}
+                            onChange={(e) =>
+                              setUserProfile((p) => ({
+                                ...p,
+                                name: e.target.value,
+                                initials: e.target.value.slice(0, 2) || "郁婷",
+                              }))
+                            }
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block font-medium text-zinc-600 dark:text-zinc-300">
+                            系級與身分
+                          </label>
+                          <input
+                            type="text"
+                            value={userProfile.role}
+                            onChange={(e) =>
+                              setUserProfile((p) => ({ ...p, role: e.target.value }))
+                            }
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="mb-1 block font-medium text-zinc-600 dark:text-zinc-300">
+                              每日學習目標（小時）
+                            </label>
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="0.5"
+                              max="12"
+                              value={userProfile.dailyGoalHours}
+                              onChange={(e) =>
+                                setUserProfile((p) => ({
+                                  ...p,
+                                  dailyGoalHours: Number(e.target.value) || 3,
+                                }))
+                              }
+                              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 tabular-nums dark:border-zinc-800 dark:bg-zinc-950"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block font-medium text-zinc-600 dark:text-zinc-300">
+                              每日蕃茄鐘目標（輪）
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="16"
+                              value={userProfile.dailyPomodoroTarget}
+                              onChange={(e) =>
+                                setUserProfile((p) => ({
+                                  ...p,
+                                  dailyPomodoroTarget: Number(e.target.value) || 6,
+                                }))
+                              }
+                              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 tabular-nums dark:border-zinc-800 dark:bg-zinc-950"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </SurfaceCard>
+
+                    <SurfaceCard className="p-6">
+                      <h3 className="text-base font-semibold">
+                        每日學習提醒與雲端同步
+                      </h3>
+                      <div className="mt-4 space-y-4 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span>定時學習提醒時間</span>
+                          <input
+                            type="time"
+                            value={userProfile.reminderTime}
+                            onChange={(e) =>
+                              setUserProfile((p) => ({
+                                ...p,
+                                reminderTime: e.target.value,
+                              }))
+                            }
+                            className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 tabular-nums dark:border-zinc-800 dark:bg-zinc-950"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReminderBanner(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2 font-medium hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800"
+                        >
+                          <Bell className="h-3.5 w-3.5" />
+                          立即測試提醒通知
+                        </button>
+                        <div className="border-t border-zinc-200/80 pt-4 dark:border-zinc-800">
+                          <button
+                            type="button"
+                            onClick={() => setAuthModalOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          >
+                            <Cloud className="h-3.5 w-3.5" />
+                            管理雲端同步與帳號登入
+                          </button>
+                        </div>
+                      </div>
+                    </SurfaceCard>
+                  </div>
+                )}
+              </main>
+            </div>
+          </div>
+
+          {/* 底部操作回饋 Toast */}
+          {toastInfo && (
+            <div className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-900 px-4 py-3 text-xs font-medium text-white shadow-xl dark:border-zinc-700 dark:bg-zinc-100 dark:text-zinc-900">
+              <span>{toastInfo.message}</span>
+              {toastInfo.undoFn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toastInfo.undoFn();
+                    setToastInfo(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2 py-1 font-semibold hover:bg-white/25 dark:bg-zinc-900/10"
+                >
+                  <Undo2 className="h-3 w-3" />
+                  復原
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 彈窗模組 */}
+          <TaskFormModal
+            open={taskModalOpen}
+            initialTask={editingTask}
+            defaultSubjectKey={selectedSubject}
+            onClose={() => {
+              setTaskModalOpen(false);
+              setEditingTask(null);
+            }}
+            onSave={handleSaveTask}
+          />
+
+          <NoteSearchModal
+            open={noteModalOpen}
+            notes={notes}
+            initialSelectedNoteId={selectedNoteId}
+            onClose={() => setNoteModalOpen(false)}
+            onCreateNote={(note) => {
+              const created = { id: `n-${Date.now()}`, ...note };
+              setNotes((prev) => [created, ...prev]);
+              showToast("已建立新筆記");
+              return created;
+            }}
+            onUpdateNote={(id, patch) => {
+              setNotes((prev) =>
+                prev.map((n) => (n.id === id ? { ...n, ...patch } : n))
+              );
+              showToast("筆記已儲存更新");
+            }}
+            onDeleteNote={(id) => {
+              setNotes((prev) => prev.filter((n) => n.id !== id));
+              showToast("已刪除筆記");
+            }}
+          />
+
+          <AuthCloudModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            cloudUser={cloudUser}
+            syncStatus={syncStatus}
+            lastSyncedAt={lastSyncedAt}
+            onGoogleLogin={handleGoogleLogin}
+            onLogout={handleLogout}
+            onManualSync={handleManualSync}
+          />
+        </div>
+      );
+    }
+
+    const root = createRoot(document.getElementById("root"));
+    root.render(
+      <ThemeProvider>
+        <LearningDashboardApp />
+      </ThemeProvider>
+    );
+  </script>
+</body>
+</html>
